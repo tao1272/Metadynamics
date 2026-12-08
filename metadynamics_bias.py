@@ -48,7 +48,7 @@ def calc_center_of_interaction(coords):
         norm += 1.0
     return x/norm
 
-def calc_metadynamics_rmsd(natoms,numbers,masses,coords,refcoords,refcount,kpush,alpha,exclude_atom,refcoords_perm,kpush_perm,alpha_perm):
+def calc_metadynamics_rmsd(natoms,numbers,masses,coords,refcoords,refcount,kpush,alpha,exclude_atom):#,refcoords_perm,kpush_perm,alpha_perm):
     if len(exclude_atom) > 0:
         exclude_atom.sort(reverse=True)
         natoms -= len(exclude_atom)
@@ -56,7 +56,7 @@ def calc_metadynamics_rmsd(natoms,numbers,masses,coords,refcoords,refcount,kpush
             masses = np.delete(masses,ex)
             coords = np.delete(coords,ex,axis=0)
             refcoords = np.delete(refcoords,ex,axis=1)
-            refcoords_perm = np.delete(refcoords_perm,ex,axis=1)
+            #refcoords_perm = np.delete(refcoords_perm,ex,axis=1)
 
     fbym = np.zeros((natoms,3),dtype=np.float32)
     acc = np.zeros((natoms, 3),dtype=np.float32)
@@ -124,65 +124,65 @@ def calc_metadynamics_rmsd(natoms,numbers,masses,coords,refcoords,refcount,kpush
         fbym += fac * gaussian * delta / masses[:, None]
     acc = (0.496147525704 * 2.0 * alpha * kpush / (natoms * BOHR_TO_ANGSTROM)) * fbym   #   0.496147525704 = Conversion from Eh/(bohr * amu) to A/fs**2
     fbym = np.zeros((natoms,3),dtype=np.float32)
-    for i in range(len(refcoords_perm)):
-        # No Scaling factor for permanent refcoords
-        #fac = 2.0 / ( 1.0 + np.exp(-0.03*refcount[i]) ) - 1.0
+    # for i in range(len(refcoords_perm)):
+    #     # No Scaling factor for permanent refcoords
+    #     #fac = 2.0 / ( 1.0 + np.exp(-0.03*refcount[i]) ) - 1.0
 
-        # Remove translational degrees of freedom for reference coordinates
-        y = refcoords_perm[i][:] - calc_center_of_interaction(refcoords_perm[i][:])
-        #val2 = rmsd.rmsd(x,y,numbers,numbers,True,True,1e-9)
+    #     # Remove translational degrees of freedom for reference coordinates
+    #     y = refcoords_perm[i][:] - calc_center_of_interaction(refcoords_perm[i][:])
+    #     #val2 = rmsd.rmsd(x,y,numbers,numbers,True,True,1e-9)
 
-        # Correlation matrix
-        R = np.zeros((3,3),dtype=np.float32)
-        for j in range(natoms):
-            R += np.outer(x[j],y[j])
+    #     # Correlation matrix
+    #     R = np.zeros((3,3),dtype=np.float32)
+    #     for j in range(natoms):
+    #         R += np.outer(x[j],y[j])
 
-        # Quaternion matrix
-        F = np.zeros((4,4),dtype=np.float32)
-        # Diagonal elements
-        F[0,0] = R[0,0] + R[1,1] + R[2,2]
-        F[1,1] = R[0,0] - R[1,1] - R[2,2]
-        F[2,2] = -R[0,0] + R[1,1] - R[2,2]
-        F[3,3] = -R[0,0] - R[1,1] + R[2,2]
-        # Off-diagonal elements
-        F[0,1] = F[1,0] = R[1,2] - R[2,1]
-        F[0,2] = F[2,0] = R[2,0] - R[0,2]
-        F[0,3] = F[3,0] = R[0,1] - R[1,0]
-        F[1,2] = F[2,1] = R[0,1] + R[1,0]
-        F[1,3] = F[3,1] = R[0,2] + R[2,0]
-        F[2,3] = F[3,2] = R[1,2] + R[2,1]
-        # Determine largest eigenvalue and corresponding eigenvector for rotation matrix
-        eigenvalues,eigenvectors = np.linalg.eig(F)
-        lmax = np.max(eigenvalues)
-        imax = np.argmax(eigenvalues)
-        RMSD = np.sqrt( ( np.sum(x*x) + np.sum(y*y) - 2.0*lmax )/ natoms )
-        q = eigenvectors[:,imax]
+    #     # Quaternion matrix
+    #     F = np.zeros((4,4),dtype=np.float32)
+    #     # Diagonal elements
+    #     F[0,0] = R[0,0] + R[1,1] + R[2,2]
+    #     F[1,1] = R[0,0] - R[1,1] - R[2,2]
+    #     F[2,2] = -R[0,0] + R[1,1] - R[2,2]
+    #     F[3,3] = -R[0,0] - R[1,1] + R[2,2]
+    #     # Off-diagonal elements
+    #     F[0,1] = F[1,0] = R[1,2] - R[2,1]
+    #     F[0,2] = F[2,0] = R[2,0] - R[0,2]
+    #     F[0,3] = F[3,0] = R[0,1] - R[1,0]
+    #     F[1,2] = F[2,1] = R[0,1] + R[1,0]
+    #     F[1,3] = F[3,1] = R[0,2] + R[2,0]
+    #     F[2,3] = F[3,2] = R[1,2] + R[2,1]
+    #     # Determine largest eigenvalue and corresponding eigenvector for rotation matrix
+    #     eigenvalues,eigenvectors = np.linalg.eig(F)
+    #     lmax = np.max(eigenvalues)
+    #     imax = np.argmax(eigenvalues)
+    #     RMSD = np.sqrt( ( np.sum(x*x) + np.sum(y*y) - 2.0*lmax )/ natoms )
+    #     q = eigenvectors[:,imax]
 
-        # Calculate rotation matrix
-        U = np.zeros((3,3),dtype=np.float32)
-        # Diagonal elements
-        U[0,0] = q[0]**2 + q[1]**2 - q[2]**2 - q[3]**2
-        U[1,1] = q[0]**2 - q[1]**2 + q[2]**2 - q[3]**2
-        U[2,2] = q[0]**2 - q[1]**2 - q[2]**2 + q[3]**2
-        # Off-diagonal elements
-        U[0,1] = 2.0*( q[1]*q[2] - q[0]*q[3] )
-        U[1,0] = 2.0*( q[1]*q[2] + q[0]*q[3] )
-        U[0,2] = 2.0*( q[1]*q[3] + q[0]*q[2] )
-        U[2,0] = 2.0*( q[1]*q[3] - q[0]*q[2] )
-        U[1,2] = 2.0*( q[2]*q[3] - q[0]*q[1] )
-        U[2,1] = 2.0*( q[2]*q[3] + q[0]*q[1] )
-        # for j in range(natoms):
-        #     fbym[j] += fac * ( x[j] - (U.T).dot(y[j]) ) / masses[j]  # Normalization is added below and RMSD value cancels
+    #     # Calculate rotation matrix
+    #     U = np.zeros((3,3),dtype=np.float32)
+    #     # Diagonal elements
+    #     U[0,0] = q[0]**2 + q[1]**2 - q[2]**2 - q[3]**2
+    #     U[1,1] = q[0]**2 - q[1]**2 + q[2]**2 - q[3]**2
+    #     U[2,2] = q[0]**2 - q[1]**2 - q[2]**2 + q[3]**2
+    #     # Off-diagonal elements
+    #     U[0,1] = 2.0*( q[1]*q[2] - q[0]*q[3] )
+    #     U[1,0] = 2.0*( q[1]*q[2] + q[0]*q[3] )
+    #     U[0,2] = 2.0*( q[1]*q[3] + q[0]*q[2] )
+    #     U[2,0] = 2.0*( q[1]*q[3] - q[0]*q[2] )
+    #     U[1,2] = 2.0*( q[2]*q[3] - q[0]*q[1] )
+    #     U[2,1] = 2.0*( q[2]*q[3] + q[0]*q[1] )
+    #     # for j in range(natoms):
+    #     #     fbym[j] += fac * ( x[j] - (U.T).dot(y[j]) ) / masses[j]  # Normalization is added below and RMSD value cancels
 
-        delta_perm = x - y @ U
+    #     delta_perm = x - y @ U
 
-        rmsd2_bohr = np.sum(delta_perm * delta_perm) / (
-            natoms * BOHR_TO_ANGSTROM**2
-        )
+    #     rmsd2_bohr = np.sum(delta_perm * delta_perm) / (
+    #         natoms * BOHR_TO_ANGSTROM**2
+    #     )
 
-        gaussian = np.exp(-alpha_perm * rmsd2_bohr)
-        fbym += gaussian * delta_perm / masses[:, None]
-    acc += (0.496147525704 * 2.0 * alpha_perm * kpush_perm / (natoms * BOHR_TO_ANGSTROM)) * fbym
+    #     gaussian = np.exp(-alpha_perm * rmsd2_bohr)
+    #     fbym += gaussian * delta_perm / masses[:, None]
+    # acc += (0.496147525704 * 2.0 * alpha_perm * kpush_perm / (natoms * BOHR_TO_ANGSTROM)) * fbym
   
     if len(exclude_atom) > 0:
         exclude_atom.sort()
@@ -208,7 +208,7 @@ def calc_pairs(natoms, coords, exclude_atom):
     print(pairs)
     return pairs
 
-def calc_metadynamics_bonds(natoms,numbers,masses,coords,refcoords,refcount,kpush,alpha,pairs_list,refcoords_perm,kpush_perm,alpha_perm,pairs_list_perm):
+def calc_metadynamics_bonds(natoms,numbers,masses,coords,refcoords,refcount,kpush,alpha,pairs_list):#,refcoords_perm,kpush_perm,alpha_perm,pairs_list_perm):
     x = coords / BOHR_TO_ANGSTROM   #convert to Bohr
     # print(x)
     # print(coords)
@@ -235,23 +235,23 @@ def calc_metadynamics_bonds(natoms,numbers,masses,coords,refcoords,refcount,kpus
             force[j] += pre_factor * delta_dev[(j,k)]
             force[k] -= pre_factor * delta_dev[(j,k)]
 
-    for i in range(len(refcoords_perm)):
-        delta_perm = 0.0
-        y = refcoords_perm[i][:] / BOHR_TO_ANGSTROM  #convert to Bohr
-        pairs = pairs_list_perm[i]
-        delta_dev = {}
-        for j,k in pairs:
-            r_pair = x[j]-x[k]
-            r_pair_ref = y[j]-y[k]
-            delta_perm += (np.linalg.norm(r_pair) - np.linalg.norm(r_pair_ref)) / np.sqrt(len(pairs))
-            delta_dev[(j,k)] = (r_pair / np.linalg.norm(r_pair)) / np.sqrt(len(pairs)) 
-        # print(delta_dev)
+    # for i in range(len(refcoords_perm)):
+    #     delta_perm = 0.0
+    #     y = refcoords_perm[i][:] / BOHR_TO_ANGSTROM  #convert to Bohr
+    #     pairs = pairs_list_perm[i]
+    #     delta_dev = {}
+    #     for j,k in pairs:
+    #         r_pair = x[j]-x[k]
+    #         r_pair_ref = y[j]-y[k]
+    #         delta_perm += (np.linalg.norm(r_pair) - np.linalg.norm(r_pair_ref)) / np.sqrt(len(pairs))
+    #         delta_dev[(j,k)] = (r_pair / np.linalg.norm(r_pair)) / np.sqrt(len(pairs)) 
+    #     # print(delta_dev)
 
-        # Force derivation
-        pre_factor = 2*alpha_perm*kpush_perm*delta_perm*np.exp(-alpha_perm * delta_perm * delta_perm)
-        for j,k in pairs:
-            force[j] += pre_factor * delta_dev[(j,k)]
-            force[k] -= pre_factor * delta_dev[(j,k)]
+    #     # Force derivation
+    #     pre_factor = 2*alpha_perm*kpush_perm*delta_perm*np.exp(-alpha_perm * delta_perm * delta_perm)
+    #     for j,k in pairs:
+    #         force[j] += pre_factor * delta_dev[(j,k)]
+    #         force[k] -= pre_factor * delta_dev[(j,k)]
 
     return (0.496147525704 * force)/ (masses[:,None]), delta, delta_perm
 
@@ -315,7 +315,7 @@ def calc_sprint(natoms,numbers,masses,coords,exclude_atom=[]):
     return sprint, eigenvalue, eigenvector
 
 
-def calc_metadynamics_sprint(natoms,numbers,masses,coords,refcoords,refcount,kpush,alpha,exclude_atom,sprint_list,sprint_list_perm):
+def calc_metadynamics_sprint(natoms,numbers,masses,coords,refcoords,refcount,kpush,alpha,exclude_atom,sprint_list):#,sprint_list_perm):
     if len(exclude_atom) > 0:
             exclude_atom.sort(reverse=True)
             natoms -= len(exclude_atom)
@@ -390,28 +390,28 @@ def calc_metadynamics_sprint(natoms,numbers,masses,coords,refcoords,refcount,kpu
                 force[k] -= pair_force
 
 
-    for i in range(len(sprint_list_perm)):
-            # fac = 2.0 / ( 1.0 + np.exp(-0.03*refcount[i]) ) - 1.0
-            sprint_ref = sprint_list_perm[i][:]
-            sprint_sorted = sprint.copy()
-            sprint_ref_sorted = sprint.copy()
-            for Z in np.unique(numbers):
-                mask = numbers == Z
-                sprint_sorted[mask] = np.sort(sprint[mask])
-                sprint_ref_sorted[mask] = np.sort(sprint_ref[mask])
-                idx = np.flatnonzero(numbers == Z)
-                order[idx] = idx[np.argsort(sprint[idx])]
-            delta = sprint_sorted - sprint_ref_sorted
-            delta_sqrt_perm = np.dot(delta,delta)
+    # for i in range(len(sprint_list_perm)):
+    #         # fac = 2.0 / ( 1.0 + np.exp(-0.03*refcount[i]) ) - 1.0
+    #         sprint_ref = sprint_list_perm[i][:]
+    #         sprint_sorted = sprint.copy()
+    #         sprint_ref_sorted = sprint.copy()
+    #         for Z in np.unique(numbers):
+    #             mask = numbers == Z
+    #             sprint_sorted[mask] = np.sort(sprint[mask])
+    #             sprint_ref_sorted[mask] = np.sort(sprint_ref[mask])
+    #             idx = np.flatnonzero(numbers == Z)
+    #             order[idx] = idx[np.argsort(sprint[idx])]
+    #         delta = sprint_sorted - sprint_ref_sorted
+    #         delta_sqrt_perm = np.dot(delta,delta)
         
-            dgauß_dsprint_sorted =  -2.0 * fac * kpush * alpha * delta * np.exp(-alpha * delta_sqrt_perm)    ## dG/dS_i  sorted declining
-            dgauß_dsprint = np.empty_like(dgauß_dsprint_sorted) 
-            dgauß_dsprint[order] = dgauß_dsprint_sorted                                            ## dG/dS_I original order
-            for j in range(natoms):
-                for k in range(j):
-                    pair_force = -(dgauß_dsprint @ sprint_dev[:, j, k]) * a_dev[j, k]               ## sum_i (dG/dS_i * dS_i / da_jk) * da_jk/dr_j
-                    force[j] += pair_force
-                    force[k] -= pair_force
+    #         dgauß_dsprint_sorted =  -2.0 * fac * kpush * alpha * delta * np.exp(-alpha * delta_sqrt_perm)    ## dG/dS_i  sorted declining
+    #         dgauß_dsprint = np.empty_like(dgauß_dsprint_sorted) 
+    #         dgauß_dsprint[order] = dgauß_dsprint_sorted                                            ## dG/dS_I original order
+    #         for j in range(natoms):
+    #             for k in range(j):
+    #                 pair_force = -(dgauß_dsprint @ sprint_dev[:, j, k]) * a_dev[j, k]               ## sum_i (dG/dS_i * dS_i / da_jk) * da_jk/dr_j
+    #                 force[j] += pair_force
+    #                 force[k] -= pair_force
             
     acc = 0.496147525704 * force / masses[:,None]
     if len(exclude_atom) > 0:

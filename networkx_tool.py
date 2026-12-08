@@ -138,7 +138,6 @@ if __name__ == "__main__":
     adjmatrix_last = np.empty((natoms,natoms),dtype=np.float32)
     adjmatrix_test = np.empty((natoms,natoms),dtype=np.float32)
     #for i in range(len(mol_list)):
-    count = 0
     for i in range(len(mol_list)):
         adjmatrix = calc_adjmatrix(mol_list[i], offset = 0.1)
         if i == 0:
@@ -171,5 +170,7 @@ if __name__ == "__main__":
         
             
     
+
+
 
 # %%

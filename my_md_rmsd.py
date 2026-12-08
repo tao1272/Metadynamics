@@ -430,7 +430,7 @@ if __name__ == "__main__":
     pairs_list_perm=[]
     sprint_list=[]
     sprint_list_perm=[]
-
+    
     for coords_perm in refcoords_perm:
         pairs_list_perm.append(calc_pairs(natoms, coords_perm, exclude_atom))
         sprint,_,_ = calc_sprint(natoms,numbers,masses,coords_perm,exclude_atom)
@@ -536,7 +536,7 @@ if __name__ == "__main__":
             f"Equilibration timings = {elapsed_equi:10.3f} s"
         )
     
-
+    delta_perm = 0
     # Metadynamics Loop
     for t in range(ntime):
         if t % tau == 0:
@@ -580,26 +580,23 @@ if __name__ == "__main__":
         elapsed_module += time.perf_counter() - start_module
 
         # 4. Update half-step velocities
-        if thermostat == "L":
-            accs = get_acceleration(forces,masses) \
-                + calc_langevin_friction(natoms,gamma,vels) \
-                + calc_langevin_random(natoms,gamma,temp,masses,dt) \
-                + calc_confinement(natoms,coords,masses,rsphere,beta,confining_temp) \
-                + calc_metadynamics_rmsd(natoms,numbers,masses,coords,refcoords,refcount,kpush,alpha,exclude_atom,refcoords_perm,kpush_perm,alpha_perm)
-            vels = update_velocities(vels,accs,dt)
-        else:
-            #accs, delta, delta_perm = calc_metadynamics_bonds(natoms,numbers,masses,coords,refcoords,refcount,kpush,alpha,pairs_list,refcoords_perm,kpush_perm,alpha_perm,pairs_list_perm) 
-            if bias_pot == "SPRINT":
-                accs, delta = calc_metadynamics_sprint(natoms,numbers,masses,coords,refcoords,refcount,kpush,alpha,exclude_atom,sprint_list,sprint_list_perm)
-            if bias_pot == "BONDS":
-                accs, delta, delta_perm = calc_metadynamics_bonds(natoms,numbers,masses,coords,refcoords,refcount,kpush,alpha,pairs_list,refcoords_perm,kpush_perm,alpha_perm,pairs_list_perm) 
-            if bias_pot == "RMSD":
-                accs, delta = calc_metadynamics_rmsd(natoms,numbers,masses,coords,refcoords,refcount,kpush,alpha,exclude_atom,refcoords_perm,kpush_perm,alpha_perm)
-            accs += get_acceleration(forces,masses) \
-                 + calc_confinement(natoms,coords,masses,rsphere,beta,confining_temp) 
-                #+ calc_metadynamics_rmsd(natoms,numbers,masses,coords,refcoords,refcount,kpush,alpha,exclude_atom,refcoords_perm,kpush_perm,alpha_perm)
-            vels = update_velocities(vels,accs,dt)
-            vels = berendsen_rescale(vels, masses, temp, dt, tau_T=100.0)
+        
+        #accs, delta, delta_perm = calc_metadynamics_bonds(natoms,numbers,masses,coords,refcoords,refcount,kpush,alpha,pairs_list,refcoords_perm,kpush_perm,alpha_perm,pairs_list_perm) 
+        if bias_pot == "SPRINT":
+            accs, delta = calc_metadynamics_sprint(natoms,numbers,masses,coords,refcoords,refcount,kpush,alpha,exclude_atom,sprint_list)
+        if bias_pot == "BONDS":
+            accs, delta, delta_perm = calc_metadynamics_bonds(natoms,numbers,masses,coords,refcoords,refcount,kpush,alpha,pairs_list) 
+        if bias_pot == "RMSD":
+            accs, delta = calc_metadynamics_rmsd(natoms,numbers,masses,coords,refcoords,refcount,kpush,alpha,exclude_atom)
+
+        if len(ref_coord_files) != 0:      # block permanent references  
+            accs_perm, delta_perm =  calc_metadynamics_sprint(natoms,numbers,masses,coords,refcoords,refcount,kpush_perm,alpha_perm,exclude_atom,sprint_list)
+            accs += accs_perm
+        accs += get_acceleration(forces,masses) \
+                + calc_confinement(natoms,coords,masses,rsphere,beta,confining_temp) 
+            #+ calc_metadynamics_rmsd(natoms,numbers,masses,coords,refcoords,refcount,kpush,alpha,exclude_atom,refcoords_perm,kpush_perm,alpha_perm)
+        vels = update_velocities(vels,accs,dt)
+        vels = berendsen_rescale(vels, masses, temp, dt, tau_T=100.0)
 
         # Print stuff
         if t % dump == 0:
@@ -611,7 +608,7 @@ if __name__ == "__main__":
                 f"Total timings  = {elapsed:10.3f} s | "
                 f"Module timings  = {elapsed_module:10.3f} s | "
                 f"delta = {delta:10.3f}  | "
-                #f"delta_perm = {delta_perm:10.3f}  | "
+                f"delta_perm = {delta_perm:10.3f}  | "
                 )
             start = time.perf_counter()
             elapsed_module = 0
