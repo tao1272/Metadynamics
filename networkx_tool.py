@@ -3,6 +3,17 @@ import numpy as np
 import os
 import subprocess
 from rdkit import Chem
+
+import base64
+from io import BytesIO
+from html import escape
+
+import pandas as pd
+from rdkit import Chem
+from rdkit.Chem import Draw
+from rdkit.Chem.Draw import rdMolDraw2D
+from IPython.display import HTML, display
+
 atomic_number = {'H': 1, 'Li': 3, 'B': 5, 'C': 6, 'N': 7, 'O': 8, 'F': 9, 'Si': 14, 'P': 15, 'S': 16, 'Cl': 17, 'Br': 35, 'I': 53}
 r0 = {
     (1, 1): 0.74,  # H–H
@@ -67,7 +78,7 @@ def calc_adjmatrix(mol, offset):
         for j in range(natoms):
             if i == j:
                 continue
-            pair = (tuple(sorted((mol.atnums[i],mol.atnums[i]))))
+            pair = (tuple(sorted((mol.atnums[i],mol.atnums[j]))))
             if calc_distance(coords[i],coords[j]) < r0[pair] + offset:
                 adjmatrix[i,j] = 1
             # adjmatrix[i,j] =  
@@ -75,41 +86,51 @@ def calc_adjmatrix(mol, offset):
     #     print(adjmatrix)
     return adjmatrix
 
-def adjacency_to_smiles(adjmatrix, symbols):
-    adjmatrix = np.asarray(adjmatrix)
-    natoms = len(symbols)
-
-    if adjmatrix.shape != (natoms, natoms):
-        raise ValueError("Expected one row and column per atom.")
-    if not np.array_equal(adjmatrix, adjmatrix.T) or np.any(adjmatrix.diagonal()):
-        raise ValueError("Expected a symmetric matrix with a zero diagonal.")
-
-    bond_types = {
-        1: Chem.BondType.SINGLE,
-        2: Chem.BondType.DOUBLE,
-        3: Chem.BondType.TRIPLE,
-    }
-
+def adjacency_to_single_bond_smiles(adjacency, atomic_numbers, formal_charges=None):
+    """Convert a symmetric adjacency matrix that includes all H atoms."""
     mol = Chem.RWMol()
-    for symbol in symbols:
-        mol.AddAtom(Chem.Atom(symbol))
+    for i, atomic_number in enumerate(atomic_numbers):
+        atom = Chem.Atom(int(atomic_number))
+        atom.SetNoImplicit(True)
+        if formal_charges is not None:
+            atom.SetFormalCharge(int(formal_charges[i]))
+        mol.AddAtom(atom)
 
-    # Read the upper triangle so each bond is added once.
-    rows, cols = np.nonzero(np.triu(adjmatrix, k=1))
+    rows, cols = np.nonzero(np.triu(adjacency, k=1))
     for i, j in zip(rows, cols):
-        order = adjmatrix[i, j]
-        if order not in bond_types:
-            raise ValueError(f"Unsupported bond order {order} at ({i}, {j}).")
-        mol.AddBond(int(i), int(j), bond_types[order])
+        mol.AddBond(int(i), int(j), Chem.BondType.SINGLE)
 
     mol = mol.GetMol()
     Chem.SanitizeMol(mol)
     return Chem.MolToSmiles(Chem.RemoveHs(mol))
-    
+
+def draw_structure(smiles):
+    params = Chem.SmilesParserParams()
+    params.removeHs = False
+
+    drawing_smiles = smiles.replace(r"\(", "(")
+    mol = Chem.MolFromSmiles(drawing_smiles, params)
+
+    if mol is None:
+        return f"Cannot parse: <code>{escape(smiles)}</code>"
+
+    mol = Chem.AddHs(mol)
+
+    draw_options = rdMolDraw2D.MolDrawOptions()
+    draw_options.includeRadicals = False
+
+    image = Draw.MolToImage(mol, size=(350, 200), options=draw_options)
+
+    buffer = BytesIO()
+    image.save(buffer, format="PNG")
+    encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+
+    return f'<img src="data:image/png;base64,{encoded}" alt="Structure">'
+
 if __name__ == "__main__":
     ############## settings ##############
     offset = 0.1        
-    nsameframes = 5    # number of same adjmatrix of consecutive frames to classify a molecule 
+    nsameframes =5    # number of same adjmatrix of consecutive frames to classify a molecule 
     ######################################
     mol_list = read_trajectory_file()
     adjmatrix_list = []
@@ -118,11 +139,12 @@ if __name__ == "__main__":
     adjmatrix_test = np.empty((natoms,natoms),dtype=np.float32)
     #for i in range(len(mol_list)):
     count = 0
-    for i in range(800):
+    for i in range(len(mol_list)):
         adjmatrix = calc_adjmatrix(mol_list[i], offset = 0.1)
         if i == 0:
             adjmatrix_last = calc_adjmatrix(mol_list[i], offset = 0.1)
-            print(adjmatrix_last)
+            adjmatrix_list.append(calc_adjmatrix(mol_list[i], offset = 0.1))
+            # print(adjmatrix_last)
             continue
 
         if count > 0:
@@ -130,8 +152,8 @@ if __name__ == "__main__":
                 if count >= nsameframes:
                     adjmatrix_list.append(calc_adjmatrix(mol_list[i], offset = 0.1))
                     adjmatrix_last = adjmatrix
-                    print(i)
                     count = 0
+                    print(i)
                 else:
                     count += 1
             else:
@@ -144,8 +166,10 @@ if __name__ == "__main__":
             adjmatrix_test = adjmatrix
             count = 1
     for adj in adjmatrix_list:
-        print(adjacency_to_smiles(adj,mol_list[0].atoms))
+        print(adjacency_to_single_bond_smiles(adj,mol_list[0].atnums))
+        display(HTML(draw_structure(adjacency_to_single_bond_smiles(adj,mol_list[0].atnums))))
+        
             
-            
+    
 
 # %%
