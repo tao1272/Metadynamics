@@ -7,6 +7,8 @@ from rdkit import Chem
 import base64
 from io import BytesIO
 from html import escape
+from itertools import islice
+from pathlib import Path
 
 import pandas as pd
 from rdkit import Chem
@@ -37,6 +39,8 @@ class Molecule():
 
 def calc_distance(coord1,coord2):
     return np.linalg.norm(coord2-coord1)
+
+
 
 def read_trajectory_file(traj_file="trajectory.xyz"):
     nlines = 0
@@ -127,6 +131,37 @@ def draw_structure(smiles):
 
     return f'<img src="data:image/png;base64,{encoded}" alt="Structure">'
 
+def extract_frame(frame_index, trajectory_file):
+    if frame_index < 0:
+        raise ValueError("frame_index must be non-negative")
+
+    trajectory = Path(trajectory_file)
+    current_index = 0
+
+    with trajectory.open("r", encoding="utf-8") as source:
+        for header in source:
+            if not header.strip():
+                continue
+
+            natoms = int(header)
+            frame = list(islice(source, natoms + 1))  # Comment line and atoms
+            if len(frame) != natoms + 1:
+                raise ValueError(f"Incomplete XYZ frame {current_index}")
+
+            if current_index == frame_index:
+                output = trajectory.with_name(
+                    f"{trajectory.stem}_frame_{frame_index}.xyz"
+                )
+                with output.open("w", encoding="utf-8") as xyz:
+                    xyz.write(header)
+                    xyz.writelines(frame)
+                return
+
+            current_index += 1
+
+    raise IndexError(f"Frame {frame_index} is out of range")
+
+
 if __name__ == "__main__":
     ############## settings ##############
     offset = 0.1        
@@ -137,6 +172,7 @@ if __name__ == "__main__":
     natoms = mol_list[0].natoms
     adjmatrix_last = np.empty((natoms,natoms),dtype=np.float32)
     adjmatrix_test = np.empty((natoms,natoms),dtype=np.float32)
+    index_products = []
     #for i in range(len(mol_list)):
     for i in range(len(mol_list)):
         adjmatrix = calc_adjmatrix(mol_list[i], offset = 0.1)
@@ -152,6 +188,7 @@ if __name__ == "__main__":
                     adjmatrix_list.append(calc_adjmatrix(mol_list[i], offset = 0.1))
                     adjmatrix_last = adjmatrix
                     count = 0
+                    index_products.append(i)
                     print(i)
                 else:
                     count += 1
@@ -168,8 +205,9 @@ if __name__ == "__main__":
         print(adjacency_to_single_bond_smiles(adj,mol_list[0].atnums))
         display(HTML(draw_structure(adjacency_to_single_bond_smiles(adj,mol_list[0].atnums))))
         
-            
-    
+    # extract_frame(index_products[0], trajectory_file="trajectory.xyz")
+
+
 
 
 

@@ -366,7 +366,7 @@ def calc_metadynamics_sprint(natoms,numbers,masses,coords,refcoords,refcount,kpu
                                                     )
     
     order = np.arange(natoms)
-    for i in range(len(refcoords)):
+    for i in range(len(sprint_list)):
         fac = 2.0 / ( 1.0 + np.exp(-0.03*refcount[i]) ) - 1.0
         sprint_ref = sprint_list[i][:]
         sprint_sorted = sprint.copy()
@@ -418,5 +418,6 @@ def calc_metadynamics_sprint(natoms,numbers,masses,coords,refcoords,refcount,kpu
             exclude_atom.sort()
             for ex in exclude_atom:
                 acc = np.insert(acc, ex,np.array([[float(0),float(0),float(0)]]),axis=0)
-     
-    return acc, delta_sqrt
+    force_magnitudes = np.linalg.norm(force, axis=1)
+    i_max = np.argmax(force_magnitudes)
+    return acc, delta_sqrt, force_magnitudes[i_max]

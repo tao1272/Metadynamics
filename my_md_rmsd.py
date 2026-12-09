@@ -308,6 +308,7 @@ def calc_confinement(natoms, coords, masses, rsphere, beta, temp, return_energy=
 
 def read_input_file(input_file):
     coord_file = ""
+    method = ""
     ref_coord_files = []
     save = 0
     kpush = 0.0
@@ -326,6 +327,8 @@ def read_input_file(input_file):
             match key:
                 case "coord":
                     coord_file = value.strip()
+                case "method":
+                    method = value.strip()
                 case "grad_calc":
                     grad_calc = value.strip()
                 case "ref_coord":
@@ -344,7 +347,7 @@ def read_input_file(input_file):
                     raise ValueError(f"Unknown input keyword: {key}")
 
 
-    return (coord_file, grad_calc, ref_coord_files, save, kpush, alpha, kpush_perm, alpha_perm)
+    return (coord_file, method, grad_calc, ref_coord_files, save, kpush, alpha, kpush_perm, alpha_perm)
             
 
 if __name__ == "__main__":
@@ -357,8 +360,8 @@ if __name__ == "__main__":
         help="Path to the input file.",
     )
     args = parser.parse_args()
-    coord_file, grad_calc, ref_coord_files,save, kpush, alpha, kpush_perm, alpha_perm=read_input_file(args.input)
-    print(coord_file, ref_coord_files, kpush, alpha, kpush_perm, alpha_perm)
+    coord_file, bias_pot, grad_calc, ref_coord_files,save, kpush, alpha, kpush_perm, alpha_perm=read_input_file(args.input)
+    print(bias_pot)
 
 
     thermostat = "B"        # B for Berendsen and L for Langevin
@@ -378,7 +381,7 @@ if __name__ == "__main__":
     rsphere = 2.0              # radius of confining sphere in A
     beta = 6.0 / 0.529177       # steepness of confining potential, converted form Bohrs (xtb) to A
 
-    bias_pot = "BONDS"         # bias_potential: SPRINT, RMSD, BONDS
+    #bias_pot = "SPRINT"         # bias_potential: SPRINT, RMSD, BONDS
     tau = 2000                  # Add Metadynamics reference structure each n-th step
     # save = 5                   # Maximum images for Metadynamics
     #kpush = 0.1                 # Height of Gaussian in Hartree, this is not converted to SI units for reasons of convenience
@@ -423,9 +426,12 @@ if __name__ == "__main__":
     atoms,numbers,masses,coords = read_xyz(coord_file)
     natoms = len(atoms)
     refcoords_perm = np.empty((0,natoms,3),dtype=np.float32)
+    refcount_perm = np.empty(0,dtype=np.int32)
     for xyz in ref_coord_files:
         _, _, _, coord = read_xyz(xyz)
         refcoords_perm = np.append(refcoords_perm, np.array([coord]),axis=0)
+        refcount_perm = np.append(refcount_perm, np.array(10000))
+    print(refcount_perm)
     pairs_list=[]
     pairs_list_perm=[]
     sprint_list=[]
@@ -434,6 +440,21 @@ if __name__ == "__main__":
     for coords_perm in refcoords_perm:
         pairs_list_perm.append(calc_pairs(natoms, coords_perm, exclude_atom))
         sprint,_,_ = calc_sprint(natoms,numbers,masses,coords_perm,exclude_atom)
+        sprint_ref,_,_ = calc_sprint(natoms,numbers,masses,coords,exclude_atom)
+        # sprint_sorted = sprint.copy()
+        # sprint_ref_sorted = sprint.copy()
+        # numbers = np.delete(numbers,10)
+        # order =  np.arange(natoms)
+        # order = np.delete(order,10)
+        # for Z in np.unique(numbers):
+        #     mask = numbers == Z
+        #     sprint_sorted[mask] = np.sort(sprint[mask])
+        #     sprint_ref_sorted[mask] = np.sort(sprint_ref[mask])
+        #     idx = np.flatnonzero(numbers == Z)
+        #     order[idx] = idx[np.argsort(sprint[idx])]
+        # delta = sprint_sorted - sprint_ref_sorted
+        
+        # print(np.dot(delta,delta))
         sprint_list_perm.append(sprint)
     coords -= calc_center_of_mass(atoms,coords)
     refcoords = np.empty((0,natoms,3),dtype=np.float32)
@@ -537,6 +558,8 @@ if __name__ == "__main__":
         )
     
     delta_perm = 0
+    max_force_perm = 0
+    delta = 0
     # Metadynamics Loop
     for t in range(ntime):
         if t % tau == 0:
@@ -583,14 +606,14 @@ if __name__ == "__main__":
         
         #accs, delta, delta_perm = calc_metadynamics_bonds(natoms,numbers,masses,coords,refcoords,refcount,kpush,alpha,pairs_list,refcoords_perm,kpush_perm,alpha_perm,pairs_list_perm) 
         if bias_pot == "SPRINT":
-            accs, delta = calc_metadynamics_sprint(natoms,numbers,masses,coords,refcoords,refcount,kpush,alpha,exclude_atom,sprint_list)
+            accs, delta,_ = calc_metadynamics_sprint(natoms,numbers,masses,coords,refcoords,refcount,kpush,alpha,exclude_atom,sprint_list)
         if bias_pot == "BONDS":
             accs, delta, delta_perm = calc_metadynamics_bonds(natoms,numbers,masses,coords,refcoords,refcount,kpush,alpha,pairs_list) 
         if bias_pot == "RMSD":
             accs, delta = calc_metadynamics_rmsd(natoms,numbers,masses,coords,refcoords,refcount,kpush,alpha,exclude_atom)
 
         if len(ref_coord_files) != 0:      # block permanent references  
-            accs_perm, delta_perm =  calc_metadynamics_sprint(natoms,numbers,masses,coords,refcoords,refcount,kpush_perm,alpha_perm,exclude_atom,sprint_list)
+            accs_perm, delta_perm, max_force_perm =  calc_metadynamics_sprint(natoms,numbers,masses,coords,refcoords,refcount_perm,kpush_perm,alpha_perm,exclude_atom,sprint_list_perm)
             accs += accs_perm
         accs += get_acceleration(forces,masses) \
                 + calc_confinement(natoms,coords,masses,rsphere,beta,confining_temp) 
@@ -609,6 +632,7 @@ if __name__ == "__main__":
                 f"Module timings  = {elapsed_module:10.3f} s | "
                 f"delta = {delta:10.3f}  | "
                 f"delta_perm = {delta_perm:10.3f}  | "
+                f"max_force_perm = {max_force_perm:10.3f}  | "
                 )
             start = time.perf_counter()
             elapsed_module = 0
